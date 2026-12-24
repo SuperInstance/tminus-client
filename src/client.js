@@ -142,19 +142,20 @@ class TminusClient extends EventEmitter {
 
       ws.on('close', (code, reason) => {
         this._log('connect', `Closed (code=${code}, reason=${reason || 'none'})`);
+        // disconnect() has already cleaned up and told the listeners
+        if (this._intentionalClose) return;
         this._stopPing();
         this._ws = null;
         this._rejectAllPending(new Error('Connection closed'));
         this._onDisconnected();
-        if (!this._intentionalClose) {
-          this._autoReconnect();
-        }
+        this._autoReconnect();
       });
 
       ws.on('error', (err) => {
         this._log('error', `WebSocket error: ${err.message}`);
-        // The close event will fire next, triggering reconnect logic
-        this.emit('error', err);
+        // The close event will fire next, triggering reconnect logic.
+        // An 'error' event nobody listens for would crash the process.
+        if (this.listenerCount('error') > 0) this.emit('error', err);
         reject(err);
       });
     });
@@ -305,6 +306,14 @@ class TminusClient extends EventEmitter {
   }
 
   /**
+   * Send a heartbeat by hand.
+   * @returns {Promise<object>} resolves on PONG
+   */
+  ping() {
+    return this._send(MSG.PING, {}, MSG.PONG);
+  }
+
+  /**
    * Wait for the next CUED message.
    * @param {number} [timeoutMs=30000]  Max wait before rejecting
    * @returns {Promise<object>}  The CUED payload
@@ -359,12 +368,29 @@ class TminusClient extends EventEmitter {
 
     this._log('recv', `[${seq || '-'}] ${type}`, payload ? JSON.stringify(payload).slice(0, 120) : '');
 
-    // Resolve any pending promise keyed by seq or type
-    if (seq && this._pending.has(seq)) {
-      const pend = this._pending.get(seq);
-      if (pend.type === type || pend.type === 'ANY') {
-        this._pending.delete(seq);
+    // The dispatcher numbers a reply one above the request it answers.
+    const replyTo = seq - 1;
+
+    if (type === MSG.ERROR) {
+      // Dispatcher 1.0.2 numbers every ERROR 1, so with a single request
+      // waiting, the error can only be for that one.
+      const key = this._pending.has(replyTo) ? replyTo
+        : this._pending.size === 1 ? this._pending.keys().next().value
+        : null;
+      if (key !== null) {
+        const { reject } = this._pending.get(key);
+        this._pending.delete(key);
+        reject(Object.assign(new Error(payload.message), { code: payload.code }));
+      }
+    }
+
+    if (this._pending.has(replyTo)) {
+      const pend = this._pending.get(replyTo);
+      if (pend.type === type) {
+        this._pending.delete(replyTo);
         pend.resolve(payload || {});
+        // PONG is also an event; the other replies emit theirs from .then()
+        if (type === MSG.PONG) this.emit('pong', payload);
         return;
       }
     }

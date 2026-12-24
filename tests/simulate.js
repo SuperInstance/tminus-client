@@ -11,9 +11,13 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { TminusClient, STATE } = require('../src/client');
 
-const DISPATCHER_DIR = path.resolve(__dirname, '../../tminus-dispatcher');
+// The published dispatcher (a dev dependency), or a checkout of your own:
+// TMINUS_DISPATCHER_DIR=../tminus-dispatcher npm test
+const DISPATCHER_DIR = process.env.TMINUS_DISPATCHER_DIR
+  ? path.resolve(process.env.TMINUS_DISPATCHER_DIR)
+  : path.dirname(require.resolve('@superinstance/tminus-dispatcher/package.json'));
 const PORT = 9876;  // Use non-default port to avoid conflict
-const URL = `ws://localhost:${PORT}`;
+const URL = `ws://127.0.0.1:${PORT}`;
 
 const TIMEOUT = 30000;  // 30s max per test
 const BEAT_MS = 500;
@@ -51,7 +55,7 @@ async function startServer() {
     info(`Starting dispatcher on port ${PORT}...`);
     serverProcess = spawn('node', ['src/index.js'], {
       cwd: DISPATCHER_DIR,
-      env: { ...process.env, TMINUS_PORT: String(PORT) },
+      env: { ...process.env, TMINUS_PORT: String(PORT), TMINUS_HOST: '127.0.0.1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
@@ -213,10 +217,8 @@ async function runTests() {
 
     // ── Test 7: Phase advance (server-side alignment) ────────────────
     info('\n--- Test 7: Phase advance notification ---');
-    // The server's PhaseGroupManager.recordCueCompleted returns null unless an
-    // explicit alignment point has been opened (via openAlignmentPoint). Since
-    // the dispatcher does not auto-open alignment points, PHASE_ADVANCE won't
-    // fire here. This test verifies that the listener infrastructure works.
+    // Only agent B has reported, so there is no PHASE_ADVANCE to expect:
+    // the group waits for every member. (Dispatcher 1.0.2 never sends it.)
     const advancePromise = new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), 3000);
       clientA.once('phase_advance', (p) => {
@@ -226,8 +228,8 @@ async function runTests() {
     });
     const advance = await advancePromise;
     if (advance === null) {
-      info('PHASE_ADVANCE not received (expected: server requires explicit alignment point opening)');
-      pass('Phase advance infrastructure ready (alignment point not auto-opened by server)');
+      info('PHASE_ADVANCE not received (expected: agent A has not reported)');
+      pass('Phase advance infrastructure ready (nothing to advance yet)');
     } else {
       assert(advance.group === 'orchestra-alpha', 'PHASE_ADVANCE group matches');
     }
