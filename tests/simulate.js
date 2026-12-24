@@ -17,7 +17,7 @@ const DISPATCHER_DIR = process.env.TMINUS_DISPATCHER_DIR
   ? path.resolve(process.env.TMINUS_DISPATCHER_DIR)
   : path.dirname(require.resolve('@superinstance/tminus-dispatcher/package.json'));
 const PORT = 9876;  // Use non-default port to avoid conflict
-const URL = `ws://localhost:${PORT}`;
+const URL = `ws://127.0.0.1:${PORT}`;
 
 const TIMEOUT = 30000;  // 30s max per test
 const BEAT_MS = 500;
