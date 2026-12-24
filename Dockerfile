@@ -1,8 +1,8 @@
 FROM node:20-alpine AS base
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 COPY . .
-EXPOSE 8080
 USER node
-CMD ["node", "."]
+# The image holds the CLI: docker run -it <image> node src/cli.js --url ws://<host>:8765
+CMD ["node", "src/cli.js"]
