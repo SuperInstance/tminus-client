@@ -11,7 +11,7 @@ npm install -g @superinstance/tminus-client
 tminus-cli --port 8765 --name agent-alpha
 ```
 
-The version on npm (1.0.2) is older than this page: it has no `ping()`, a request the dispatcher refuses never settles, and two requests in flight at once can receive each other's replies. To use the code described here, clone this repository, `npm install`, then `npm install -g .`.
+This page describes 1.1.0. Version 1.0.2 on npm is older: it has no `ping()`, a request the dispatcher refuses never settles, and two requests in flight at once can receive each other's replies. To use the code described here, clone this repository, `npm install`, then `npm install -g .`.
 
 ## Why It Matters
 
