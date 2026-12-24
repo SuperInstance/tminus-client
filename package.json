@@ -1,6 +1,6 @@
 {
   "name": "@superinstance/tminus-client",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "T-Minus Client SDK \u2014 Node.js client and CLI for the t-minus cue dispatcher protocol",
   "main": "src/client.js",
   "bin": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node src/cli.js",
-    "test": "node tests/simulate.js"
+    "test": "node --test tests/client.test.js && node tests/simulate.js"
   },
   "dependencies": {
     "ws": "^8.16.0"
@@ -27,5 +27,8 @@
   "homepage": "https://github.com/SuperInstance/tminus-client#readme",
   "bugs": {
     "url": "https://github.com/SuperInstance/tminus-client/issues"
+  },
+  "devDependencies": {
+    "@superinstance/tminus-dispatcher": "^1.0.2"
   }
 }

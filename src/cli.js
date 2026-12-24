@@ -36,7 +36,10 @@ let autoSubscribe = null;
 
 for (let i = 2; i < process.argv.length; i++) {
   const arg = process.argv[i];
-  if (arg === '--url' || arg === '-u') url = `ws://${process.argv[++i]}`;
+  if (arg === '--url' || arg === '-u') {
+    const value = process.argv[++i];
+    url = /^wss?:\/\//.test(value) ? value : `ws://${value}`;
+  }
   else if (arg === '--port' || arg === '-p') {
     const port = process.argv[++i];
     url = `ws://localhost:${port}`;
@@ -59,7 +62,7 @@ function showHelp() {
 
   Options:
     --port <N>       Server port (default: 8765)
-    --url <host>     Full WebSocket URL
+    --url <url>      WebSocket URL or host:port
     --name <name>    Auto-register with this name on connect
     --subscribe <g>  Auto-subscribe to phase group
     --help           Show this help
@@ -265,9 +268,17 @@ async function handleCommand(line) {
         try { payload = JSON.parse(parts.slice(4).join(' ')); }
         catch (_) { payload = parts.slice(4).join(' '); }
       }
+      // Listen before sending: an immediate cue can be PRIMED at once.
+      // PRIMED goes to the target, so this is for cues aimed at yourself.
+      const arrived = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('No PRIMED within 60s')), 60000);
+        timer.unref();
+        client.once('primed', (p) => { clearTimeout(timer); resolve(p); });
+      });
+      arrived.catch(() => {});
       const result = await client.cue(target, offset, group, payload);
       console.log(`\n✓ Cue sent: ${result.cue_id} (delay: ${result.delay_ms}ms). Waiting for PRIMED...`);
-      const primed = await client.awaitCue(60000);
+      const primed = await arrived;
       console.log(`\n🚀 PRIMED received from ${primed.source}! (cue_id: ${primed.cue_id})`);
       break;
     }
@@ -303,8 +314,8 @@ async function handleCommand(line) {
       break;
     }
     case '/ping': {
-      // Ping is sent automatically, but manual is fine
-      console.log('  Ping sent (heartbeat runs automatically)');
+      await client.ping();
+      console.log('  PONG (the heartbeat also runs by itself)');
       break;
     }
     case '/help': {
